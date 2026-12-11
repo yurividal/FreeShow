@@ -5,6 +5,7 @@ import { MAIN, Main, type MainReceiveValue, type ToMainSendValue2 } from "./../.
 import type { ToMainReceiveValue, ToMainReturnPayloads } from "./../../types/IPC/ToMain"
 import { ToMain, type ToMainSendValue } from "./../../types/IPC/ToMain"
 import { mainResponses } from "./responsesMain"
+import { debugHandlerStart, dlog } from "../utils/debugLog"
 
 export function sendToMain<ID extends ToMain>(id: ID, value: ToMainSendValue<ID>, listenerId?: string) {
     if (!Object.values(ToMain).includes(id)) throw new Error(`Invalid channel: ${id}`)
@@ -30,7 +31,14 @@ export async function receiveMain(e: Electron.IpcMainEvent, msg: MainReceiveValu
 
     const handler = mainResponses[id]
     const data = msg.data
-    const response = await (handler as any)(data, e)
+    // DEBUG BUILD: time from request to reply, including awaited work
+    const debugDone = debugHandlerStart(id)
+    let response: any
+    try {
+        response = await (handler as any)(data, e)
+    } finally {
+        debugDone(response)
+    }
 
     // e.reply(MAIN, ) does not include message ID
     // if (response !== undefined) sendMain(id, response, listenerId)
@@ -69,12 +77,14 @@ export async function requestToMain<ID extends ToMain, R = Awaited<ToMainReturnP
         if (waitIndex > -1) currentlyAwaiting.splice(waitIndex, 1)
     }
 
+    const debugRequestedAt = Date.now()
     const returnData: R | null = await new Promise((resolve) => {
         timeout = setTimeout(() => {
             if (settled) return
             settled = true
 
             if (!isProd) console.error(`IPC Message Timed Out: ${id}`)
+            dlog("TO-WINDOW TIMEOUT", `${id}: the main window did not answer within ${waitingTimeout}ms (${pendingToMain.size} request(s) to the window pending)`)
             cleanup()
             resolve(null)
         }, waitingTimeout)
@@ -84,6 +94,8 @@ export async function requestToMain<ID extends ToMain, R = Awaited<ToMainReturnP
             if (msg.channel !== id) return
 
             settled = true
+            const debugWaited = Date.now() - debugRequestedAt
+            if (debugWaited >= 300) dlog("TO-WINDOW SLOW", `${id}: the main window took ${debugWaited}ms to answer`)
             cleanup()
             resolve(msg.data as R)
         })

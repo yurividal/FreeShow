@@ -1,6 +1,8 @@
 // ----- FreeShow -----
 // This is the electron entry point
 
+// DEBUG BUILD: has to be the first import, it instruments fs/ipc before anything else loads (issue #2595)
+import { debugMark, debugSetMainWindow } from "./utils/debugLog"
 import type { Rectangle } from "electron"
 import { BrowserWindow, Menu, app, ipcMain, powerSaveBlocker, protocol, screen } from "electron"
 import { AUDIO, BLACKMAGIC, CLOUD, EXPORT, MAIN, NDI, OMT, OUTPUT, STARTUP } from "../types/Channels"
@@ -150,7 +152,9 @@ async function startApp() {
 
     setTimeout(createLoading)
 
+    debugMark("startApp: setting up stores")
     await setupStores()
+    debugMark("startApp: stores ready")
 
     registerProtectedProtocol()
     cleanupProtectedCache().catch((err) => console.error("Protected cache cleanup failed:", err))
@@ -165,6 +169,7 @@ async function startApp() {
     if (RECORD_STARTUP_TIME) console.timeEnd("Initial")
 
     createMain()
+    debugMark("startApp: main window created")
 
     // prevent display sleeping
     powerSaveBlockerId = powerSaveBlocker.start("prevent-display-sleep")
@@ -220,6 +225,7 @@ function createMain() {
 
     // create window
     mainWindow = new BrowserWindow({ ...mainOptions, ...options })
+    debugSetMainWindow(mainWindow)
 
     // ensure correct dimensions regardless of DPI scaling (without this, the window changed size each startup when scale was not 100%)
     mainWindow.setSize(options.width!, options.height!)
@@ -248,6 +254,7 @@ let isLoaded = false
 function mainWindowLoaded() {
     if (RECORD_STARTUP_TIME) console.timeEnd("Main window content")
     isLoaded = true
+    debugMark("LOADED received from main window (settings applied, outputs start in ~2.5s)")
 
     mainWindowInitialize()
     if (config.get("maximized")) maximizeMain()

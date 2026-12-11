@@ -1,11 +1,18 @@
 // import { Notification, app } from "electron"
 import { autoUpdater } from "electron-updater"
 import { isProd } from ".."
+import { DEBUG_LOG_ENABLED } from "./debugLog"
 
 // let notification: Notification | null
 
 export default async function checkForUpdates() {
     if (!isProd) return
+
+    // DEBUG BUILD: never replace this build with an official release while testing
+    if (DEBUG_LOG_ENABLED) {
+        console.info("Auto update is disabled in the debug logging build")
+        return
+    }
 
     try {
         await autoUpdater.checkForUpdatesAndNotify()
